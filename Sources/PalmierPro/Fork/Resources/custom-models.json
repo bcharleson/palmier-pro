@@ -14,14 +14,14 @@
     }
   },
   {
-    "id": "grok-video",
+    "id": "grok-imagine",
     "kind": "video",
-    "displayName": "Grok Video",
+    "displayName": "Grok Imagine",
     "allowedEndpoints": ["xai"],
     "responseShape": "video",
     "uiCapabilities": {
       "durations": [5, 10],
-      "resolutions": ["720p", "1080p"],
+      "resolutions": ["480p", "720p"],
       "aspectRatios": ["16:9", "9:16", "1:1"],
       "supportsFirstFrame": true,
       "supportsLastFrame": false,

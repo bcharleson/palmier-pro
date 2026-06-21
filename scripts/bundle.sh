@@ -74,6 +74,13 @@ echo "==> Injecting backend config into Info.plist"
 inject_plist PalmierClerkPublishableKey "${CLERK_PUBLISHABLE_KEY:-}"
 inject_plist PalmierConvexDeploymentURL "${CONVEX_DEPLOYMENT_URL:-}"
 inject_plist PalmierConvexHttpURL "${CONVEX_HTTP_URL:-}"
+
+if [ -n "${PALMIER_BACKEND_MODE:-}" ]; then
+  inject_plist PalmierBackendMode "${PALMIER_BACKEND_MODE}"
+fi
+if [ -n "${PALMIER_CUSTOM_BACKEND_URL:-}" ]; then
+  inject_plist PalmierCustomBackendURL "${PALMIER_CUSTOM_BACKEND_URL}"
+fi
 cp "$RESOURCES/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp -R "$SPARKLE_FW" "$APP/Contents/Frameworks/Sparkle.framework"
 

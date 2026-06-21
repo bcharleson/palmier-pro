@@ -44,7 +44,43 @@ When merging upstream, resolve conflicts in these files carefully — each has a
 
 Search for `ForkConfig` after every merge to re-apply any lost guards.
 
-## Git remotes
+## Companion backend (separate repo)
+
+Generation provider keys live in **`palmier-companion`**, not in this app.
+
+```
+~/Developer/
+├── palmier-pro/          ← fork branch (Swift client + ForkConfig hooks)
+└── palmier-companion/    ← Node HTTP server (XAI, fal, Google, …)
+```
+
+Setup:
+
+```bash
+cd ~/Developer/palmier-companion
+cp .env.example .env    # XAI_API_KEY, FAL_KEY, …
+npm install
+npm run dev
+```
+
+Palmier auto-starts the companion via `scripts/start-companion.sh` when you run `scripts/dev.sh`.
+
+| Secret | Where |
+|--------|-------|
+| `XAI_API_KEY`, `FAL_KEY`, `GOOGLE_API_KEY`, … | `palmier-companion/.env` |
+| `ANTHROPIC_API_KEY` (in-app agent) | Palmier **Settings → Agent** (Keychain) |
+| `PALMIER_CUSTOM_BACKEND_URL` | `palmier-pro/.env` or Info.plist |
+
+Never commit `.env` files. Both repos gitignore them.
+
+## Security when syncing upstream
+
+1. **Fork-only code** stays under `Sources/PalmierPro/Fork/` — upstream never touches it
+2. **Hook points** use `ForkConfig` guards — grep after every merge
+3. **Secrets** never enter Swift source or committed plists
+4. **Companion repo** is separate — upstream merges cannot delete your provider wiring
+5. Branch layout: `main` = upstream mirror, `fork/custom-backend` = your fork
+
 
 ```bash
 git remote add upstream https://github.com/palmier-io/palmier-pro.git   # once
@@ -107,7 +143,7 @@ Map model IDs in `custom-models.json` to your providers:
 | Model ID | Suggested provider |
 |----------|-------------------|
 | `nano-banana-pro` | Google Gemini / Imagen |
-| `grok-video` | xAI Grok |
+| `grok-imagine` | xAI Grok Imagine (`grok-imagine-video`) |
 | `seedance-2` | fal.ai / ByteDance |
 | `kling-v3` | fal.ai / Kling API |
 | `veo3.1-fast` | Google Veo |

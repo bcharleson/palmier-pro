@@ -1,15 +1,28 @@
 #!/bin/bash
-# scripts/dev.sh — build the debug bundle, launch it, and stream its OSLog.
+# scripts/dev.sh — start companion, build debug bundle, launch Palmier, stream OSLog.
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 stream=true
+start_companion=true
 for arg in "$@"; do
-    case "$arg" in
-        --no-stream) stream=false ;;
-    esac
+  case "$arg" in
+    --no-stream) stream=false ;;
+    --no-companion) start_companion=false ;;
+  esac
 done
+
+if [ -f "$ROOT/.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$ROOT/.env"
+  set +a
+fi
+
+if $start_companion; then
+  "$ROOT/scripts/start-companion.sh"
+fi
 
 "$ROOT/scripts/bundle.sh" debug --fast
 
