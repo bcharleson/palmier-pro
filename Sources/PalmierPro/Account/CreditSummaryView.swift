@@ -11,7 +11,9 @@ struct CreditSummaryView: View {
     @State private var showActions = false
 
     var body: some View {
-        if let budget = account.budgetCredits {
+        if ForkConfig.billingDisabled {
+            EmptyView()
+        } else if let budget = account.budgetCredits {
             let left = max(0, budget - account.spentCredits)
             let remaining = budget > 0 ? min(1.0, Double(left) / Double(budget)) : 0
             switch style {

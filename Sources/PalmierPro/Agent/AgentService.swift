@@ -40,12 +40,13 @@ final class AgentService {
 
     var canStream: Bool {
         if hasApiKey { return true }
+        if ForkConfig.billingDisabled { return false }
         let account = AccountService.shared
         return account.isSignedIn && account.hasCredits
     }
 
     var availableModels: [AnthropicModel] {
-        if hasApiKey { return AnthropicModel.allCases }
+        if hasApiKey || ForkConfig.billingDisabled { return AnthropicModel.allCases }
         return AccountService.shared.isPaid ? [.sonnet46] : [.haiku45]
     }
 

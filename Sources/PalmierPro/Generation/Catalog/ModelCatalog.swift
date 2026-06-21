@@ -48,6 +48,13 @@ final class ModelCatalog {
         guard !didConfigure else { return }
         didConfigure = true
 
+        if ForkConfig.usesCustomBackend {
+            Task { @MainActor in
+                await CustomModelCatalogLoader.load(into: self)
+            }
+            return
+        }
+
         guard let client = AccountService.shared.convex else { return }
 
         subscription = client
@@ -106,6 +113,16 @@ final class ModelCatalog {
         self.byId = newById
         self.isLoaded = true
         self.lastError = nil
+    }
+
+    // MARK: - Fork hooks
+
+    func applyForkEntries(_ entries: [CatalogEntry]) {
+        apply(entries)
+    }
+
+    func setForkLoadError(_ message: String) {
+        lastError = message
     }
 }
 

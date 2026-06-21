@@ -107,10 +107,14 @@ final class AccountService {
     private(set) var authState: AuthState<String> = .loading
 
     var isSignedIn: Bool {
+        if ForkConfig.billingDisabled { return true }
         guard !isMisconfigured, case .authenticated = authState else { return false }
         return true
     }
-    var aiAllowed: Bool { isSignedIn && !isMisconfigured }
+    var aiAllowed: Bool {
+        if ForkConfig.billingDisabled { return true }
+        return isSignedIn && !isMisconfigured
+    }
     var tier: AccountTier { account?.user.tier ?? .none }
     var isPaid: Bool { tier.isPaid }
 
@@ -121,8 +125,14 @@ final class AccountService {
         return tierBudget + (user.purchasedCredits ?? 0)
     }
 
-    var remainingCredits: Int { max(0, (budgetCredits ?? 0) - spentCredits) }
-    var hasCredits: Bool { remainingCredits > 0 }
+    var remainingCredits: Int {
+        if ForkConfig.billingDisabled { return Int.max }
+        return max(0, (budgetCredits ?? 0) - spentCredits)
+    }
+    var hasCredits: Bool {
+        if ForkConfig.billingDisabled { return true }
+        return remainingCredits > 0
+    }
 
     @ObservationIgnored private(set) var convex: ConvexClientWithAuth<String>?
     @ObservationIgnored private var accountSubscription: AnyCancellable?
@@ -136,6 +146,11 @@ final class AccountService {
     func configure() {
         guard !didConfigure else { return }
         didConfigure = true
+
+        if ForkConfig.billingDisabled {
+            configureForkLocalAccount()
+            return
+        }
 
         guard let publishableKey = BackendConfig.clerkPublishableKey,
               let deploymentURL = BackendConfig.convexDeploymentURL
@@ -170,6 +185,13 @@ final class AccountService {
         startPlansSubscription()
 
         startAuthObservation()
+    }
+
+    private func configureForkLocalAccount() {
+        isMisconfigured = false
+        isLoading = false
+        authState = .unauthenticated
+        lastError = nil
     }
 
     private func startAuthObservation() {

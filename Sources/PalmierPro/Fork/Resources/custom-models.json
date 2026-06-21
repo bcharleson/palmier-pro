@@ -1,0 +1,135 @@
+[
+  {
+    "id": "nano-banana-pro",
+    "kind": "image",
+    "displayName": "Nano Banana Pro",
+    "allowedEndpoints": ["google"],
+    "responseShape": "images",
+    "uiCapabilities": {
+      "aspectRatios": ["16:9", "9:16", "1:1", "4:3"],
+      "resolutions": ["2K", "4K"],
+      "qualities": ["high"],
+      "supportsImageReference": true,
+      "maxImages": 4
+    }
+  },
+  {
+    "id": "grok-video",
+    "kind": "video",
+    "displayName": "Grok Video",
+    "allowedEndpoints": ["xai"],
+    "responseShape": "video",
+    "uiCapabilities": {
+      "durations": [5, 10],
+      "resolutions": ["720p", "1080p"],
+      "aspectRatios": ["16:9", "9:16", "1:1"],
+      "supportsFirstFrame": true,
+      "supportsLastFrame": false,
+      "maxReferenceImages": 4,
+      "maxReferenceVideos": 0,
+      "maxReferenceAudios": 0,
+      "maxTotalReferences": 4,
+      "framesAndReferencesExclusive": true,
+      "referenceTagNoun": "Image",
+      "requiresSourceVideo": false,
+      "requiresReferenceImage": false
+    }
+  },
+  {
+    "id": "seedance-2",
+    "kind": "video",
+    "displayName": "Seedance 2.0",
+    "allowedEndpoints": ["bytedance"],
+    "responseShape": "video",
+    "uiCapabilities": {
+      "durations": [5, 10],
+      "resolutions": ["720p", "1080p"],
+      "aspectRatios": ["16:9", "9:16"],
+      "supportsFirstFrame": true,
+      "supportsLastFrame": true,
+      "maxReferenceImages": 4,
+      "maxReferenceVideos": 2,
+      "maxReferenceAudios": 2,
+      "maxCombinedVideoRefSeconds": 15,
+      "maxCombinedAudioRefSeconds": 15,
+      "framesAndReferencesExclusive": true,
+      "referenceTagNoun": "Image",
+      "requiresSourceVideo": false,
+      "requiresReferenceImage": false
+    }
+  },
+  {
+    "id": "kling-v3",
+    "kind": "video",
+    "displayName": "Kling V3",
+    "allowedEndpoints": ["kling"],
+    "responseShape": "video",
+    "uiCapabilities": {
+      "durations": [5, 10],
+      "aspectRatios": ["16:9", "9:16", "1:1"],
+      "supportsFirstFrame": true,
+      "supportsLastFrame": false,
+      "maxReferenceImages": 4,
+      "maxReferenceVideos": 0,
+      "maxReferenceAudios": 0,
+      "maxTotalReferences": 4,
+      "framesAndReferencesExclusive": true,
+      "referenceTagNoun": "Element",
+      "requiresSourceVideo": false,
+      "requiresReferenceImage": false
+    }
+  },
+  {
+    "id": "veo3.1-fast",
+    "kind": "video",
+    "displayName": "Veo 3.1 Fast",
+    "allowedEndpoints": ["google"],
+    "responseShape": "video",
+    "uiCapabilities": {
+      "durations": [5, 8],
+      "resolutions": ["720p", "1080p"],
+      "aspectRatios": ["16:9", "9:16"],
+      "supportsFirstFrame": true,
+      "supportsLastFrame": false,
+      "maxReferenceImages": 1,
+      "maxReferenceVideos": 0,
+      "maxReferenceAudios": 0,
+      "framesAndReferencesExclusive": false,
+      "referenceTagNoun": "Image",
+      "requiresSourceVideo": false,
+      "requiresReferenceImage": false
+    }
+  },
+  {
+    "id": "elevenlabs-tts-v3",
+    "kind": "audio",
+    "displayName": "ElevenLabs TTS v3",
+    "allowedEndpoints": ["elevenlabs"],
+    "responseShape": "audio",
+    "uiCapabilities": {
+      "category": "tts",
+      "voices": ["Rachel", "Adam", "Bella"],
+      "defaultVoice": "Rachel",
+      "supportsLyrics": false,
+      "supportsInstrumental": false,
+      "supportsStyleInstructions": false,
+      "minPromptLength": 1
+    }
+  },
+  {
+    "id": "mirelo-sfx-v1.5-video-to-audio",
+    "kind": "audio",
+    "displayName": "Mirelo SFX",
+    "allowedEndpoints": ["mirelo"],
+    "responseShape": "audio",
+    "uiCapabilities": {
+      "category": "sfx",
+      "supportsLyrics": false,
+      "supportsInstrumental": false,
+      "supportsStyleInstructions": false,
+      "minPromptLength": 0,
+      "inputs": ["video"],
+      "promptLabel": "Style guide (optional)"
+    }
+  }
+]

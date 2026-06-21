@@ -339,6 +339,7 @@ struct AgentPanelView: View {
     }
 
     private func missingKeyPrimaryAction(account: AccountService) -> String {
+        if ForkConfig.billingDisabled { return "Add Anthropic key" }
         if !account.isSignedIn { return "Sign in" }
         if !account.isPaid { return "Subscribe" }
         return "Open Settings"

@@ -6,7 +6,9 @@ struct AccountPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
-            if account.isLoading {
+            if ForkConfig.billingDisabled {
+                forkBody
+            } else if account.isLoading {
                 Text("Loading…")
                     .font(.system(size: AppTheme.FontSize.sm))
                     .foregroundStyle(AppTheme.Text.tertiaryColor)
@@ -254,5 +256,29 @@ struct AccountPane: View {
         }
         .buttonStyle(.capsule(.secondary, size: .regular))
         .padding(.top, AppTheme.Spacing.xs)
+    }
+
+    @ViewBuilder
+    private var forkBody: some View {
+        section(title: "Fork mode") {
+            Text("Palmier billing is disabled. Generation uses your custom backend; the in-app agent uses your Anthropic API key (Settings → Agent).")
+                .font(.system(size: AppTheme.FontSize.sm))
+                .foregroundStyle(AppTheme.Text.secondaryColor)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if ForkConfig.customBackendConfigured, let url = ForkConfig.customBackendURL {
+                LabeledContent("Backend") {
+                    Text(url.absoluteString)
+                        .font(.system(size: AppTheme.FontSize.xs, design: .monospaced))
+                        .textSelection(.enabled)
+                        .lineLimit(2)
+                }
+            } else {
+                Text("Set PALMIER_CUSTOM_BACKEND_URL to enable generation jobs. Models load from bundled custom-models.json until then.")
+                    .font(.system(size: AppTheme.FontSize.sm))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }

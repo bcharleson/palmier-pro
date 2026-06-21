@@ -79,20 +79,27 @@ cp -R "$SPARKLE_FW" "$APP/Contents/Frameworks/Sparkle.framework"
 
 # Flatten SwiftPM's resource bundle into the app's Resources tree.
 RES_BUNDLE="$(dirname "$BIN")/PalmierPro_PalmierPro.bundle"
-if [ -d "$RES_BUNDLE/Fonts" ]; then
-  cp -R "$RES_BUNDLE/Fonts" "$APP/Contents/Resources/"
+RES_ROOT="$RES_BUNDLE"
+if [ -d "$RES_BUNDLE/Contents/Resources" ]; then
+  RES_ROOT="$RES_BUNDLE/Contents/Resources"
+fi
+if [ -d "$RES_ROOT/Fonts" ]; then
+  cp -R "$RES_ROOT/Fonts" "$APP/Contents/Resources/"
 else
   echo "!! missing Fonts/ in SwiftPM resource bundle at $RES_BUNDLE" >&2
   exit 1
 fi
-if [ -f "$RES_BUNDLE/palmier-pro.mcpb" ]; then
-  cp "$RES_BUNDLE/palmier-pro.mcpb" "$APP/Contents/Resources/"
+if [ -f "$RES_ROOT/palmier-pro.mcpb" ]; then
+  cp "$RES_ROOT/palmier-pro.mcpb" "$APP/Contents/Resources/"
 else
   echo "!! missing palmier-pro.mcpb in SwiftPM resource bundle at $RES_BUNDLE" >&2
   exit 1
 fi
-if [ -d "$RES_BUNDLE/Images" ]; then
-  cp -R "$RES_BUNDLE/Images" "$APP/Contents/Resources/"
+if [ -d "$RES_ROOT/Images" ]; then
+  cp -R "$RES_ROOT/Images" "$APP/Contents/Resources/"
+fi
+if [ -f "$RES_ROOT/custom-models.json" ]; then
+  cp "$RES_ROOT/custom-models.json" "$APP/Contents/Resources/"
 fi
 if [ -d "$RES_BUNDLE/Changelog" ]; then
   cp -R "$RES_BUNDLE/Changelog" "$APP/Contents/Resources/"

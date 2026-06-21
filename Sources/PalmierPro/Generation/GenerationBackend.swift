@@ -22,6 +22,13 @@ enum GenerationBackend {
         fileURL: URL,
         contentType: String,
     ) async throws -> String {
+        if ForkConfig.usesCustomBackend {
+            return try await CustomGenerationBackend.uploadReference(
+                fileURL: fileURL,
+                contentType: contentType
+            )
+        }
+
         guard let convex = AccountService.shared.convex else {
             throw GenerationBackendError.notConfigured
         }
@@ -58,6 +65,14 @@ enum GenerationBackend {
         params: BackendGenerationParams,
         projectId: String? = nil,
     ) async throws -> String {
+        if ForkConfig.usesCustomBackend {
+            return try await CustomGenerationBackend.submit(
+                model: model,
+                params: params,
+                projectId: projectId
+            )
+        }
+
         guard let convex = AccountService.shared.convex else {
             throw GenerationBackendError.notConfigured
         }

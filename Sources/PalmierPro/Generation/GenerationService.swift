@@ -318,6 +318,37 @@ final class GenerationService {
         }
 
         guard let publisher = GenerationBackend.subscribe(jobId: jobId) else {
+            if ForkConfig.usesCustomBackend {
+                for await jobOpt in CustomGenerationBackend.pollJob(id: jobId) {
+                    guard let job = jobOpt else { continue }
+                    switch job.status {
+                    case .succeeded:
+                        await finalizeSuccess(
+                            job: job,
+                            placeholders: placeholders,
+                            editor: editor,
+                            onComplete: onComplete,
+                            onFailure: onFailure
+                        )
+                        return
+                    case .failed:
+                        let message = job.errorMessage ?? "Generation failed"
+                        Log.generation.error("job \(jobId) failed: \(message)")
+                        for placeholder in placeholders {
+                            placeholder.generationStatus = .failed(message)
+                        }
+                        onFailure?()
+                        return
+                    case .queued, .running:
+                        continue
+                    }
+                }
+                for placeholder in placeholders {
+                    placeholder.generationStatus = .failed("Generation timed out")
+                }
+                onFailure?()
+                return
+            }
             for placeholder in placeholders {
                 placeholder.generationStatus = .failed("Backend not configured")
             }

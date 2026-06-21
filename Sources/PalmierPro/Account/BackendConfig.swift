@@ -9,6 +9,9 @@ enum BackendConfig {
         clerkPublishableKey != nil && convexDeploymentURL != nil
     }
 
+    /// Palmier cloud (Clerk + Convex) keys present — used by ForkConfig to pick backend mode.
+    static var isPalmierCloudConfigured: Bool { isConfigured }
+
     private static func string(_ key: String) -> String? {
         guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String,
               !value.isEmpty

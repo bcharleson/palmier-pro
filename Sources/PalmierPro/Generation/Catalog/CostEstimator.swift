@@ -2,12 +2,15 @@ import Foundation
 
 enum CostEstimator {
 
+    private static var billingEnabled: Bool { !ForkConfig.billingDisabled }
+
     static func videoCost(
         model: VideoModelConfig,
         durationSeconds: Int,
         resolution: String?,
         generateAudio: Bool
     ) -> Int? {
+        guard billingEnabled else { return nil }
         guard !model.creditsPerSecond.isEmpty, durationSeconds > 0 else { return nil }
         guard var rate = resolvedRate(model.creditsPerSecond, key: resolution) else { return nil }
         if !generateAudio, let discount = model.audioDiscount(for: resolution) {
@@ -22,6 +25,7 @@ enum CostEstimator {
         quality: String?,
         numImages: Int = 1
     ) -> Int? {
+        guard billingEnabled else { return nil }
         guard !model.creditsPerImage.isEmpty else { return nil }
         let count = Double(max(1, numImages))
         // 2D matrix lookup first (e.g. GPT Image 2 varies on both axes).
@@ -41,6 +45,7 @@ enum CostEstimator {
         prompt: String,
         durationSeconds: Int?
     ) -> Int? {
+        guard billingEnabled else { return nil }
         switch model.pricing {
         case .perThousandChars(let rate):
             let chars = prompt.count
@@ -57,6 +62,7 @@ enum CostEstimator {
     }
 
     static func upscaleCost(model: UpscaleModelConfig, durationSeconds: Int) -> Int? {
+        guard billingEnabled else { return nil }
         let d = max(1, durationSeconds)
         return ceilCredits(model.creditsPerSecond * Double(d))
     }
