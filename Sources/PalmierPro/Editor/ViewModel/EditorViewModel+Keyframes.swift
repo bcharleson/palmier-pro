@@ -154,8 +154,17 @@ extension EditorViewModel {
         applyClipProperty(clipId: clipId) { self.writePosition(into: &$0, setX: setX, setY: setY) }
     }
 
+    func applyPositions(clipIds: [String], setX: Double?, setY: Double?) {
+        applyClipProperties(clipIds: clipIds) { self.writePosition(into: &$0, setX: setX, setY: setY) }
+    }
+
     func commitPosition(clipId: String, setX: Double?, setY: Double?) {
         commitClipProperty(clipId: clipId) { self.writePosition(into: &$0, setX: setX, setY: setY) }
+        undoManager?.setActionName("Change Position")
+    }
+
+    func commitPositions(clipIds: [String], setX: Double?, setY: Double?) {
+        commitClipProperties(clipIds: clipIds) { self.writePosition(into: &$0, setX: setX, setY: setY) }
         undoManager?.setActionName("Change Position")
     }
 
@@ -167,9 +176,10 @@ extension EditorViewModel {
         let sz = clip.sizeAt(frame: frame)
         if clip.positionTrack?.isActive == true {
             clip.upsertKeyframe(in: \.positionTrack, frame: frame, value: AnimPair(a: newX, b: newY))
+        } else {
+            clip.transform.centerX = newX + sz.width / 2
+            clip.transform.centerY = newY + sz.height / 2
         }
-        clip.transform.centerX = newX + sz.width / 2
-        clip.transform.centerY = newY + sz.height / 2
     }
 
     func applyScale(clipId: String, newScale: Double) {

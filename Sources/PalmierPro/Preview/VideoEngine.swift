@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import CoreImage
 
 enum PreviewSeekMode: String {
     case exact
@@ -10,8 +11,6 @@ enum PreviewSeekMode: String {
 final class VideoEngine {
     private(set) var player = AVPlayer()
 
-    let textController = TextLayerController()
-
     weak var previewView: PreviewNSView?
 
     weak var editor: EditorViewModel?
@@ -21,6 +20,7 @@ final class VideoEngine {
 
     private var trackMappings: [TrackMapping] = []
     private var clipNaturalSizes: [String: CGSize] = [:]
+    private var resolveTimelineSnapshot: @Sendable (String) -> Timeline? = { _ in nil }
     private var clipTransforms: [String: CGAffineTransform] = [:]
     private var compositionDuration: CMTime = .zero
 
@@ -36,6 +36,7 @@ final class VideoEngine {
     func teardown() {
         rebuildTask?.cancel()
         rebuildTask = nil
+        compositionCache.removeAll()
         invalidateSeekState()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
@@ -68,7 +69,6 @@ final class VideoEngine {
 
     func seek(to frame: Int, mode: PreviewSeekMode = .exact) {
         guard let editor else { return }
-        textController.tick(frame)
 
         let time = CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(editor.timeline.fps))
         let tolerance: CMTime = mode == .interactiveScrub
@@ -112,10 +112,8 @@ final class VideoEngine {
 
         switch tab {
         case .timeline:
-            textController.textRoot.isHidden = false
             rebuild()
         case .mediaAsset(let id, _, let type):
-            textController.textRoot.isHidden = true
             guard let asset = editor.mediaAssets.first(where: { $0.id == id }) else { return }
             if type == .image {
                 replacePlayerItem(nil, reason: "imagePreview")
@@ -134,26 +132,52 @@ final class VideoEngine {
 
     // MARK: - Composition
 
+    /// Everything CompositionBuilder.build reads; equal inputs → identical composition.
+    private struct RebuildInputs: Equatable {
+        let involved: [Timeline]  // active timeline plus nested children
+        let mediaURLs: [String: URL]
+        let assetSizes: [String: CGSize]
+        let missingMediaRefs: Set<String>
+    }
+
     func rebuild() {
         guard let editor, editor.activePreviewTab == .timeline else { return }
         rebuildTask?.cancel()
 
-        let resolver = editor.mediaResolver
+        let mediaURLs = editor.mediaResolver.expectedURLMap()
+        let missingMediaRefs = editor.missingMediaRefs
         let assetSizes: [String: CGSize] = Dictionary(
             uniqueKeysWithValues: editor.mediaAssets.compactMap { asset in
                 guard let w = asset.sourceWidth, let h = asset.sourceHeight, w > 0, h > 0 else { return nil }
                 return (asset.id, CGSize(width: w, height: h))
             }
         )
+        let resolveTimeline = editor.timelineResolver()
 
+        let timelineId = editor.timeline.id
+        let inputs = RebuildInputs(
+            involved: [editor.timeline] + editor.timeline.reachableTimelines(resolve: { editor.timeline(for: $0) }),
+            mediaURLs: mediaURLs,
+            assetSizes: assetSizes,
+            missingMediaRefs: missingMediaRefs
+        )
+        if let cached = compositionCache[timelineId], cached.inputs == inputs {
+            rebuildTask = nil
+            apply(cached.result, resolveTimeline: resolveTimeline, editor: editor)
+            return
+        }
+
+        let snapshot = inputs.involved[0]
         rebuildTask = Task {
             let result: CompositionResult
             do {
                 result = try await CompositionBuilder.build(
-                    timeline: editor.timeline,
-                    resolveURL: { resolver.resolveURL(for: $0) },
+                    timeline: snapshot,
+                    resolveURL: { mediaURLs[$0] },
                     resolveSourceSize: { assetSizes[$0] },
-                    renderSize: CGSize(width: editor.timeline.width, height: editor.timeline.height)
+                    resolveTimeline: resolveTimeline,
+                    missingMediaRefs: missingMediaRefs,
+                    renderSize: CGSize(width: snapshot.width, height: snapshot.height)
                 )
             } catch {
                 if !Task.isCancelled {
@@ -166,22 +190,36 @@ final class VideoEngine {
             rebuildTask = nil
             guard !Task.isCancelled else { return }
 
-            trackMappings = result.trackMappings
-            clipNaturalSizes = result.clipNaturalSizes
-            clipTransforms = result.clipTransforms
-            compositionDuration = result.composition.duration
-            editor.offlineMediaRefs = result.offlineMediaRefs
-            editor.unprocessableMediaRefs = result.unprocessableMediaRefs
-
-            let item = AVPlayerItem(asset: result.composition)
-            item.audioMix = result.audioMix
-            item.videoComposition = result.videoComposition
-            replacePlayerItem(item, reason: "rebuild")
-            syncTextLayers()
-
-            seek(to: editor.currentFrame, mode: .exact)
-            if editor.isPlaying { player.play() }
+            if result.offlineMediaRefs.isEmpty && result.unprocessableMediaRefs.isEmpty {
+                compositionCache[timelineId] = (inputs, result)
+            }
+            compositionCache = compositionCache.filter { editor.openTimelineIds.contains($0.key) }
+            apply(result, resolveTimeline: resolveTimeline, editor: editor)
         }
+    }
+
+    private var compositionCache: [String: (inputs: RebuildInputs, result: CompositionResult)] = [:]
+
+    func evictComposition(for timelineId: String) {
+        compositionCache.removeValue(forKey: timelineId)
+    }
+
+    private func apply(_ result: CompositionResult, resolveTimeline: @escaping @Sendable (String) -> Timeline?, editor: EditorViewModel) {
+        trackMappings = result.trackMappings
+        clipNaturalSizes = result.clipNaturalSizes
+        clipTransforms = result.clipTransforms
+        compositionDuration = result.composition.duration
+        resolveTimelineSnapshot = resolveTimeline
+        editor.offlineMediaRefs = result.offlineMediaRefs
+        editor.unprocessableMediaRefs = result.unprocessableMediaRefs
+
+        let item = AVPlayerItem(asset: result.composition)
+        item.audioMix = result.audioMix
+        item.videoComposition = result.videoComposition
+        replacePlayerItem(item, reason: "rebuild")
+
+        seek(to: editor.currentFrame, mode: .exact)
+        if editor.isPlaying { player.play() }
     }
 
     func refreshVisuals() {
@@ -197,6 +235,7 @@ final class VideoEngine {
             trackMappings: trackMappings,
             clipNaturalSizes: clipNaturalSizes,
             clipTransforms: clipTransforms,
+            resolveTimeline: resolveTimelineSnapshot,
             compositionDuration: compositionDuration,
             renderSize: CGSize(width: editor.timeline.width, height: editor.timeline.height)
         )
@@ -204,20 +243,107 @@ final class VideoEngine {
         currentItem.videoComposition = videoComposition
     }
 
-    // MARK: - Text Layers
+    // MARK: - Scopes
 
-    func syncTextLayers() {
-        guard let editor, let previewView else { return }
-        guard editor.activePreviewTab == .timeline else {
-            textController.textRoot.isHidden = true
-            return
+    /// Luma + per-channel histogram of the current composited frame (downsampled), normalized 0…1.
+    func histogramYRGB(frame: Int? = nil, count: Int = 256) async
+        -> (y: [Float], r: [Float], g: [Float], b: [Float])? {
+        guard let item = player.currentItem else { return nil }
+        let time = frame.flatMap { frame -> CMTime? in
+            guard let fps = editor?.timeline.fps, fps > 0 else { return nil }
+            return CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps))
+        } ?? player.currentTime()
+        let generator = AVAssetImageGenerator(asset: item.asset)
+        generator.videoComposition = item.videoComposition
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        generator.maximumSize = CGSize(width: 320, height: 180)
+        guard let cg = try? await generator.image(at: time).image else { return nil }
+        return Self.histogram(from: cg, count: count)
+    }
+
+    /// Normalized luma + RGB bins; luma needs its own pass (per-pixel 709 mix). Testable without a player.
+    nonisolated static func histogram(from cg: CGImage, count: Int = 256)
+        -> (y: [Float], r: [Float], g: [Float], b: [Float])? {
+        let image = CIImage(cgImage: cg)
+        let extent = image.extent
+        guard extent.width > 0, extent.height > 0 else { return nil }
+        let ext = CIVector(cgRect: extent)
+
+        func bins(_ img: CIImage) -> [Float] {
+            let hist = img.applyingFilter("CIAreaHistogram", parameters: [
+                kCIInputExtentKey: ext, "inputScale": 1.0, "inputCount": count,
+            ])
+            var raw = [Float](repeating: 0, count: count * 4)
+            ColorScopes.context.render(
+                hist, toBitmap: &raw, rowBytes: count * 4 * MemoryLayout<Float>.size,
+                bounds: CGRect(x: 0, y: 0, width: count, height: 1), format: .RGBAf, colorSpace: nil)
+            return raw
         }
 
-        textController.textRoot.isHidden = false
-        let videoRect = previewView.playerLayer.videoRect
-        let resolvedRect = videoRect.isEmpty ? previewView.bounds : videoRect
-        textController.sync(timeline: editor.timeline, videoRect: resolvedRect)
-        textController.tick(editor.currentFrame)
+        // Rec.709 luma collapsed into every channel, so its histogram lives in R.
+        let lumaVec = CIVector(x: 0.2126, y: 0.7152, z: 0.0722, w: 0)
+        let luma = image.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": lumaVec, "inputGVector": lumaVec, "inputBVector": lumaVec,
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+        ])
+        let rgbRaw = bins(image)
+        let lumaRaw = bins(luma)
+
+        var y = [Float](repeating: 0, count: count), r = y, g = y, b = y
+        var maxV: Float = 0
+        for i in 0..<count {
+            y[i] = lumaRaw[i * 4]
+            r[i] = rgbRaw[i * 4]; g[i] = rgbRaw[i * 4 + 1]; b[i] = rgbRaw[i * 4 + 2]
+            maxV = max(maxV, max(y[i], max(r[i], max(g[i], b[i]))))
+        }
+        if maxV > 0 { for i in 0..<count { y[i] /= maxV; r[i] /= maxV; g[i] /= maxV; b[i] /= maxV } }
+        return (y, r, g, b)
+    }
+
+    /// Hue distribution of the current composited frame — pixel count per hue bucket, weighted by
+    /// saturation so achromatic pixels don't show. Drives the silhouette behind the hue curves.
+    func hueHistogram(frame: Int? = nil, count: Int = 96) async -> [Float]? {
+        guard let item = player.currentItem else { return nil }
+        let time = frame.flatMap { frame -> CMTime? in
+            guard let fps = editor?.timeline.fps, fps > 0 else { return nil }
+            return CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps))
+        } ?? player.currentTime()
+        let generator = AVAssetImageGenerator(asset: item.asset)
+        generator.videoComposition = item.videoComposition
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        generator.maximumSize = CGSize(width: 320, height: 180)
+        guard let cg = try? await generator.image(at: time).image else { return nil }
+        return Self.hueHistogram(from: cg, count: count)
+    }
+
+    /// Saturation-weighted hue histogram; sqrt-compressed so small humps stay visible. Testable.
+    nonisolated static func hueHistogram(from cg: CGImage, count: Int = 96) -> [Float]? {
+        let w = cg.width, h = cg.height
+        guard w > 0, h > 0 else { return nil }
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = px.withUnsafeMutableBytes({ ptr in
+            CGContext(data: ptr.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                      bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        }) else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+
+        var bins = [Float](repeating: 0, count: count)
+        var i = 0
+        while i < px.count {
+            let r = Float(px[i]) / 255, g = Float(px[i + 1]) / 255, b = Float(px[i + 2]) / 255
+            i += 4
+            let mx = max(r, max(g, b)), mn = min(r, min(g, b)), d = mx - mn
+            guard d > 1e-4, mx > 1e-4 else { continue }
+            var hue: Float = mx == r ? (g - b) / d : (mx == g ? (b - r) / d + 2 : (r - g) / d + 4)
+            hue = (hue / 6).truncatingRemainder(dividingBy: 1); if hue < 0 { hue += 1 }
+            bins[min(count - 1, Int(hue * Float(count)))] += d / mx
+        }
+        var maxV: Float = 0; for v in bins { maxV = max(maxV, v) }
+        if maxV > 0 { for j in 0..<count { bins[j] = (bins[j] / maxV).squareRoot() } }
+        return bins
     }
 
     // MARK: - Seek Coordinator
@@ -276,7 +402,7 @@ final class VideoEngine {
         return editor.timeline.tracks.count { track in
             guard track.type == .video, !track.hidden else { return false }
             return track.clips.contains { clip in
-                (clip.mediaType == .video || clip.mediaType == .image)
+                (clip.mediaType == .video || clip.mediaType == .image || clip.mediaType == .sequence)
                     && frame >= clip.startFrame
                     && frame < clip.endFrame
             }
@@ -298,7 +424,6 @@ final class VideoEngine {
                 let clamped = duration > 0 ? min(frame, duration) : frame
                 if editor.activePreviewTab == .timeline {
                     editor.currentFrame = clamped
-                    self.textController.tick(clamped)
                 } else {
                     editor.sourcePlayheadFrame = clamped
                 }
